@@ -34,8 +34,8 @@ Set-Content "$env:RUNNER_TEMP\fake.go" "package main`nimport `"time`"`nfunc main
 go build -o "$fake\Discord.exe" "$env:RUNNER_TEMP\fake.go"
 
 $app = Start-Process "$PWD\build\DiscordDPI.exe" -PassThru
-$window = [IntPtr]::Zero
-Wait-For 'window opens' { $script:window = [Win]::FindWindow('DiscordDPIWindow', $null); $script:window -ne [IntPtr]::Zero }
+$window = $button = [IntPtr]::Zero
+Wait-For 'window opens' { $script:window = [Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'); $script:window -ne [IntPtr]::Zero }
 $button = [Win]::GetDlgItem($window, 1)
 [Win]::SetForegroundWindow($window) | Out-Null
 Start-Sleep 1
