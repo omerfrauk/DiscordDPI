@@ -16,7 +16,10 @@ check=(shasum -a 256)
 command -v shasum >/dev/null || check=(sha256sum)
 (cd "$work" && echo "$digest  byedpi.zip" | "${check[@]}" -c -)
 mkdir "$work/byedpi"
-unzip -q "$work/byedpi.zip" -d "$work/byedpi"
+# bsdtar opens zip files; Windows has it next to the GNU tar of Git.
+tar=tar
+[ -z "${SYSTEMROOT:-}" ] || tar="$SYSTEMROOT/System32/tar.exe"
+(cd "$work/byedpi" && "$tar" -xf ../byedpi.zip)
 
 mkdir -p "$assets" "$root/build"
 cp "$(find "$work/byedpi" -name 'ciadpi*.exe' | head -1)" "$assets/ciadpi.exe"
