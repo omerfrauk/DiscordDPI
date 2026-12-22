@@ -19,6 +19,11 @@ const (
 	idMain   = 1 // IDOK, so Enter presses it
 	idRescan = 101
 
+	iconID          = 1 // GROUP_ID in packaging/icon/windows_resource.py
+	imageIcon       = 1
+	metricIcon      = 11 // SM_CXICON
+	metricSmallIcon = 49 // SM_CXSMICON
+
 	wmDestroy        = 0x0002
 	wmClose          = 0x0010
 	wmSetFont        = 0x0030
@@ -81,6 +86,8 @@ var (
 	findWindow       = user32.NewProc("FindWindowW")
 	invalidateRect   = user32.NewProc("InvalidateRect")
 	adjustWindowRect = user32.NewProc("AdjustWindowRectEx")
+	loadImage        = user32.NewProc("LoadImageW")
+	getSystemMetrics = user32.NewProc("GetSystemMetrics")
 	loadCursor       = user32.NewProc("LoadCursorW")
 	messageBox       = user32.NewProc("MessageBoxW")
 	setDPIAwareness  = user32.NewProc("SetProcessDpiAwarenessContext")
@@ -177,6 +184,7 @@ func newWindow() (*window, error) {
 	class := wndClass{
 		proc: syscall.NewCallback(w.handleMessage), instance: instance,
 		cursor: cursor, background: white, className: text(className),
+		icon: icon(instance, metricIcon), smallIcon: icon(instance, metricSmallIcon),
 	}
 	class.size = uint32(unsafe.Sizeof(class))
 	if atom, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); atom == 0 {
@@ -201,6 +209,13 @@ func newWindow() (*window, error) {
 	w.draw()
 	showWindow.Call(handle, swShow)
 	return w, nil
+}
+
+// icon loads the program's own icon at a system size. Without it Windows shows a plain one.
+func icon(instance, metric uintptr) uintptr {
+	size, _, _ := getSystemMetrics.Call(metric)
+	handle, _, _ := loadImage.Call(instance, iconID, imageIcon, size, size, 0)
+	return handle
 }
 
 func useCurrentControls() {

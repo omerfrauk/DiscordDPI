@@ -33,7 +33,7 @@ rm "$helpers/probe-arm64" "$helpers/probe-amd64"
 
 cp "$root/third_party/byedpi/ciadpi" "$helpers/"
 cp "$root/macos/Info.plist" "$app/Contents/"
-cp "$root/shared/strategies.json" "$resources/"
+cp "$root/shared/strategies.json" "$root/macos/DiscordDPI.icns" "$resources/"
 cp "$root/third_party/byedpi/LICENSE" "$resources/ByeDPI-LICENSE.txt"
 go_license="$(go env GOROOT)/LICENSE"
 # Homebrew keeps the license one level above GOROOT.

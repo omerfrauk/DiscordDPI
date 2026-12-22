@@ -40,6 +40,7 @@ $button = [Win]::GetDlgItem($window, 1)
 [Win]::SetForegroundWindow($window) | Out-Null
 Start-Sleep 1
 Save-Screen '1-closed'
+[System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\build\DiscordDPI.exe").ToBitmap().Save("$PWD/build/icon.png")
 
 [Win]::PostMessage($window, 0x0111, [IntPtr]1, $button) | Out-Null
 Wait-For 'Discord is connected' { [Win]::Text($button) -eq 'Kapat' }
