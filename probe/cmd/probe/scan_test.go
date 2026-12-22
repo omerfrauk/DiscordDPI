@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"discorddpi/probe/internal/engine"
+	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/strategy"
 	"discorddpi/probe/internal/tlscheck"
 )
@@ -28,7 +29,7 @@ type fakeProxy struct {
 
 func (p fakeProxy) Dialer() tlscheck.Dialer { return nil }
 func (p fakeProxy) ExitedWithin(wait time.Duration) bool {
-	return p.dead || p.late && wait >= exitGrace
+	return p.dead || p.late && wait >= scan.ExitGrace
 }
 func (p fakeProxy) Stop() error { *p.stopped = append(*p.stopped, p.id); return p.stopErr }
 
@@ -43,11 +44,11 @@ type fakeScan struct {
 	checks  []string
 }
 
-func (f *fakeScan) scanner() scanner {
+func (f *fakeScan) scanner() scan.Scanner {
 	var current string
-	return scanner{
-		resolve: func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{real1}, nil },
-		start: func(_ context.Context, _ string, args []string) (proxy, error) {
+	return scan.Scanner{
+		Resolve: func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{real1}, nil },
+		Start: func(_ context.Context, _ string, args []string) (scan.Proxy, error) {
 			current = args[0]
 			if f.broken[current] {
 				return nil, engine.ErrExited
@@ -58,7 +59,7 @@ func (f *fakeScan) scanner() scanner {
 			}
 			return p, nil
 		},
-		check: func(_ context.Context, _ tlscheck.Dialer, _ netip.Addr, sni string) tlscheck.Result {
+		Check: func(_ context.Context, _ tlscheck.Dialer, _ netip.Addr, sni string) tlscheck.Result {
 			f.checks = append(f.checks, current+" "+sni)
 			return f.verdict(current, sni)
 		},
@@ -83,12 +84,12 @@ func onlyGood(id, _ string) tlscheck.Result {
 func TestScanStopsAtFirstWinner(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("bad", "good", "later"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("bad", "good", "later"))
 
-	if err != nil || got.Winner != "good" || len(got.Strategies) != 2 || got.exitCode() != exitOK {
+	if err != nil || got.Winner != "good" || len(got.Strategies) != 2 || got.ExitCode() != scan.ExitOK {
 		t.Fatalf("report %+v err %v", got, err)
 	}
-	if len(f.checks) != 1+3*len(targetHosts) || !slices.Equal(f.stopped, []string{"bad", "good"}) {
+	if len(f.checks) != 1+3*len(scan.TargetHosts) || !slices.Equal(f.stopped, []string{"bad", "good"}) {
 		t.Fatalf("checks %v stopped %v", f.checks, f.stopped)
 	}
 	if won := got.Strategies[1]; !won.OK || len(won.Targets) != 4 || len(won.Targets[3].Results) != 3 {
@@ -105,9 +106,9 @@ func TestScanFailsFastAndRequiresThreeOfThree(t *testing.T) {
 		return tlscheck.OK
 	}}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("flaky"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("flaky"))
 
-	if err != nil || got.Winner != "" || got.exitCode() != exitNoStrategy || calls != 6 {
+	if err != nil || got.Winner != "" || got.ExitCode() != scan.ExitNoStrategy || calls != 6 {
 		t.Fatalf("report %+v err %v calls %d", got, err, calls)
 	}
 	targets := got.Strategies[0].Targets
@@ -129,9 +130,9 @@ func TestScanReportsEngineErrors(t *testing.T) {
 		dies:   map[string]bool{"crash": true},
 	}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("broken", "crash", "bad"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("broken", "crash", "bad"))
 
-	if err != nil || got.Winner != "" || got.exitCode() != exitError {
+	if err != nil || got.Winner != "" || got.ExitCode() != scan.ExitError {
 		t.Fatalf("report %+v err %v", got, err)
 	}
 	s := got.Strategies
@@ -146,9 +147,9 @@ func TestScanReportsEngineErrors(t *testing.T) {
 func TestScanWaitsForExitAfterFailedCheck(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood, late: map[string]bool{"slow": true}}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("slow"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("slow"))
 
-	if err != nil || got.exitCode() != exitError || got.Strategies[0].EngineError != engine.ErrExited.Error() {
+	if err != nil || got.ExitCode() != scan.ExitError || got.Strategies[0].EngineError != engine.ErrExited.Error() {
 		t.Fatalf("report %+v err %v", got, err)
 	}
 }
@@ -156,9 +157,9 @@ func TestScanWaitsForExitAfterFailedCheck(t *testing.T) {
 func TestScanStopFailureCannotWin(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood, stuck: map[string]bool{"good": true}}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("good"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("good"))
 
-	if err != nil || got.Winner != "" || got.Strategies[0].OK || got.exitCode() != exitError {
+	if err != nil || got.Winner != "" || got.Strategies[0].OK || got.ExitCode() != scan.ExitError {
 		t.Fatalf("report %+v err %v", got, err)
 	}
 	if got.Strategies[0].EngineError != engine.ErrStop.Error() {
@@ -169,7 +170,7 @@ func TestScanStopFailureCannotWin(t *testing.T) {
 func TestScanKeepsFirstEngineError(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood, dies: map[string]bool{"a": true}, stuck: map[string]bool{"a": true}}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("a"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("a"))
 
 	if err != nil || got.Strategies[0].EngineError != engine.ErrExited.Error() {
 		t.Fatalf("report %+v err %v", got, err)
@@ -180,7 +181,7 @@ func TestRunScanInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	f := &fakeScan{verdict: func(string, string) tlscheck.Result { return tlscheck.OK }}
 	s := f.scanner()
-	s.resolve = func(context.Context, string) ([]netip.Addr, error) {
+	s.Resolve = func(context.Context, string) ([]netip.Addr, error) {
 		cancel()
 		return nil, context.Canceled
 	}
@@ -189,7 +190,7 @@ func TestRunScanInterrupted(t *testing.T) {
 
 	code := run(ctx, args, app{scan: s}, &out, &errOut)
 
-	if code != exitError || out.Len() != 0 || !strings.Contains(errOut.String(), "interrupted") {
+	if code != scan.ExitError || out.Len() != 0 || !strings.Contains(errOut.String(), "interrupted") {
 		t.Fatalf("code %d out %q stderr %q", code, out.String(), errOut.String())
 	}
 }
@@ -197,9 +198,9 @@ func TestRunScanInterrupted(t *testing.T) {
 func TestScanWinnerDespiteEarlierEngineError(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood, broken: map[string]bool{"broken": true}}
 
-	got, err := f.scanner().scan(context.Background(), "ciadpi", list("broken", "good"))
+	got, err := f.scanner().Scan(context.Background(), "ciadpi", list("broken", "good"))
 
-	if err != nil || got.Winner != "good" || got.exitCode() != exitOK {
+	if err != nil || got.Winner != "good" || got.ExitCode() != scan.ExitOK {
 		t.Fatalf("report %+v err %v", got, err)
 	}
 }
@@ -207,11 +208,11 @@ func TestScanWinnerDespiteEarlierEngineError(t *testing.T) {
 func TestScanNeedsDoHAnswer(t *testing.T) {
 	f := &fakeScan{verdict: onlyGood}
 	s := f.scanner()
-	s.resolve = func(context.Context, string) ([]netip.Addr, error) {
+	s.Resolve = func(context.Context, string) ([]netip.Addr, error) {
 		return nil, errors.New("read 192.168.1.2: reset")
 	}
 
-	_, err := s.scan(context.Background(), "ciadpi", list("good"))
+	_, err := s.Scan(context.Background(), "ciadpi", list("good"))
 
 	if err == nil || strings.Contains(err.Error(), "192.168") || len(f.checks) != 0 {
 		t.Fatalf("err %v checks %v", err, f.checks)
@@ -222,7 +223,7 @@ func TestScanStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	f := &fakeScan{verdict: func(string, string) tlscheck.Result { cancel(); return tlscheck.Timeout }}
 
-	_, err := f.scanner().scan(ctx, "ciadpi", list("a", "b"))
+	_, err := f.scanner().Scan(ctx, "ciadpi", list("a", "b"))
 
 	if !errors.Is(err, context.Canceled) || len(f.stopped) != 1 {
 		t.Fatalf("err %v stopped %v", err, f.stopped)
@@ -247,8 +248,8 @@ func TestRunScan(t *testing.T) {
 
 	code := run(context.Background(), []string{"scan", "--strategies", path}, app{scan: f.scanner()}, &out, &bytes.Buffer{})
 
-	var got scanReport
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != exitOK || got.Winner != "one" {
+	var got scan.Report
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || code != scan.ExitOK || got.Winner != "one" {
 		t.Fatalf("code %d err %v out %s", code, err, out.String())
 	}
 }
@@ -263,7 +264,7 @@ func TestRunScanOperationalErrors(t *testing.T) {
 	for _, args := range cases {
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), args, app{}, &out, &errOut)
-		if code != exitError || errOut.Len() == 0 || out.Len() != 0 {
+		if code != scan.ExitError || errOut.Len() == 0 || out.Len() != 0 {
 			t.Errorf("args %v: code %d stderr %q", args, code, errOut.String())
 		}
 	}
@@ -275,7 +276,7 @@ func TestRunScanReportsWriteFailure(t *testing.T) {
 
 	code := run(context.Background(), args, app{scan: f.scanner()}, brokenWriter{}, &bytes.Buffer{})
 
-	if code != exitError {
+	if code != scan.ExitError {
 		t.Fatalf("code %d", code)
 	}
 }

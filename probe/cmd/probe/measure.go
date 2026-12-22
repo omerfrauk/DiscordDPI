@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"discorddpi/probe/internal/dns"
+	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/tlscheck"
 )
 
@@ -16,8 +17,6 @@ const (
 	// maxSystemChecks bounds the certificate checks on a suspicious system answer.
 	maxSystemChecks = 3
 )
-
-var targetHosts = []string{"discord.com", "gateway.discord.gg", "cdn.discordapp.com", "updates.discord.com"}
 
 const (
 	statusOK           = "ok"
@@ -35,12 +34,10 @@ const (
 	summaryInconclusive = "inconclusive"
 )
 
-type lookupFunc func(ctx context.Context, host string) ([]netip.Addr, error)
-
 // measurer holds the network operations, so tests can replace them.
 type measurer struct {
-	system lookupFunc
-	doh    lookupFunc
+	system scan.LookupFunc
+	doh    scan.LookupFunc
 	check  func(ctx context.Context, ip netip.Addr, sni string) tlscheck.Result
 }
 
@@ -62,10 +59,10 @@ type targetReport struct {
 }
 
 func (m measurer) measure(ctx context.Context) report {
-	targets := make([]targetReport, len(targetHosts))
+	targets := make([]targetReport, len(scan.TargetHosts))
 	var control bool
 	var wg sync.WaitGroup
-	for i, host := range targetHosts {
+	for i, host := range scan.TargetHosts {
 		wg.Go(func() { targets[i] = m.target(ctx, host) })
 	}
 	wg.Go(func() { control = m.control(ctx) })
@@ -82,7 +79,7 @@ func (m measurer) control(ctx context.Context) bool {
 	return m.check(ctx, addrs[0], controlHost) == tlscheck.OK
 }
 
-func (m measurer) lookup(ctx context.Context, f lookupFunc, host string) ([]netip.Addr, error) {
+func (m measurer) lookup(ctx context.Context, f scan.LookupFunc, host string) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	return f(ctx, host)

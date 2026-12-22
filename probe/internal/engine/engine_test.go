@@ -177,7 +177,7 @@ func TestExitedWithin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !e.ExitedWithin(5 * time.Second) || !e.ExitedWithin(0) {
+	if !e.ExitedWithin(5*time.Second) || !e.ExitedWithin(0) {
 		t.Fatal("exit not reported")
 	}
 }

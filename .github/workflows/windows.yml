@@ -1,0 +1,35 @@
+name: Windows
+on:
+  push:
+    branches: [windows-deneme]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: probe/go.mod
+          cache: false
+      - run: ./scripts/build-windows-app.sh
+      - name: Tests with the real engine
+        run: |
+          mkdir -p third_party/byedpi
+          cp probe/cmd/discorddpi/assets/ciadpi.exe third_party/byedpi/
+          cd probe && go vet ./... && go test ./...
+      - name: Try the app
+        shell: pwsh
+        run: ./scripts/try-windows-app.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DiscordDPI-windows
+          path: |
+            build/DiscordDPI.exe
+            build/*.png

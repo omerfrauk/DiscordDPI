@@ -14,13 +14,10 @@ import (
 	"runtime"
 	"syscall"
 
-	"discorddpi/probe/internal/dns"
-	"discorddpi/probe/internal/engine"
+	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/strategy"
 	"discorddpi/probe/internal/tlscheck"
 )
-
-const httpsPort = 443
 
 const usage = "usage: probe measure | probe scan [--engine path] [--strategies path]"
 
@@ -30,12 +27,10 @@ const (
 	engineBase        = "third_party/byedpi/ciadpi"
 )
 
-var dohEndpoints = []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"}
-
 // app holds what the commands need.
 type app struct {
 	measure measurer
-	scan    scanner
+	scan    scan.Scanner
 }
 
 func defaultEngine() string {
@@ -45,35 +40,15 @@ func defaultEngine() string {
 	return engineBase
 }
 
-func lookupDoH(ctx context.Context, host string) ([]netip.Addr, error) {
-	return dns.LookupDoH(ctx, dohEndpoints, host)
-}
-
 func newMeasurer() measurer {
 	var dialer net.Dialer
 	return measurer{
 		system: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
 		},
-		doh: lookupDoH,
+		doh: scan.LookupDoH,
 		check: func(ctx context.Context, ip netip.Addr, sni string) tlscheck.Result {
-			return tlscheck.Check(ctx, dialer.DialContext, ip, httpsPort, sni, nil)
-		},
-	}
-}
-
-func newScanner() scanner {
-	return scanner{
-		resolve: lookupDoH,
-		start: func(ctx context.Context, binary string, args []string) (proxy, error) {
-			running, err := engine.Start(ctx, binary, args)
-			if err != nil {
-				return nil, err // not a typed nil inside the interface
-			}
-			return running, nil
-		},
-		check: func(ctx context.Context, d tlscheck.Dialer, ip netip.Addr, sni string) tlscheck.Result {
-			return tlscheck.Check(ctx, d, ip, httpsPort, sni, nil)
+			return tlscheck.Check(ctx, dialer.DialContext, ip, scan.HTTPSPort, sni, nil)
 		},
 	}
 }
@@ -87,7 +62,7 @@ func run(ctx context.Context, args []string, a app, stdout, stderr io.Writer) in
 		if ctx.Err() != nil {
 			return interrupted(stderr)
 		}
-		return printJSON(report, exitOK, stdout, stderr)
+		return printJSON(report, scan.ExitOK, stdout, stderr)
 	case len(args) >= 1 && args[0] == "scan":
 		return runScan(ctx, args[1:], a.scan, stdout, stderr)
 	}
@@ -95,37 +70,37 @@ func run(ctx context.Context, args []string, a app, stdout, stderr io.Writer) in
 	return 2
 }
 
-func runScan(ctx context.Context, args []string, s scanner, stdout, stderr io.Writer) int {
+func runScan(ctx context.Context, args []string, s scan.Scanner, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	binary := flags.String("engine", defaultEngine(), "path to ciadpi")
 	path := flags.String("strategies", defaultStrategies, "path to the strategy list")
 	if err := flags.Parse(args); err != nil {
-		return exitError
+		return scan.ExitError
 	}
 	if flags.NArg() > 0 {
 		fmt.Fprintln(stderr, usage)
-		return exitError
+		return scan.ExitError
 	}
 	strategies, err := loadStrategies(*path)
 	if err != nil {
 		fmt.Fprintln(stderr, "probe:", err)
-		return exitError
+		return scan.ExitError
 	}
-	report, err := s.scan(ctx, *binary, strategies)
+	report, err := s.Scan(ctx, *binary, strategies)
 	if ctx.Err() != nil {
 		return interrupted(stderr)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "probe:", err)
-		return exitError
+		return scan.ExitError
 	}
-	return printJSON(report, report.exitCode(), stdout, stderr)
+	return printJSON(report, report.ExitCode(), stdout, stderr)
 }
 
 func interrupted(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "probe: interrupted, no result")
-	return exitError
+	return scan.ExitError
 }
 
 func loadStrategies(path string) ([]strategy.Strategy, error) {
@@ -150,7 +125,7 @@ func printJSON(value any, code int, stdout, stderr io.Writer) int {
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(value); err != nil {
 		fmt.Fprintln(stderr, "probe: cannot write report")
-		return exitError
+		return scan.ExitError
 	}
 	return code
 }
@@ -158,7 +133,7 @@ func printJSON(value any, code int, stdout, stderr io.Writer) int {
 func main() {
 	// Cancelling on a signal lets a running engine be killed before exit.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	a := app{measure: newMeasurer(), scan: newScanner()}
+	a := app{measure: newMeasurer(), scan: scan.New()}
 	code := run(ctx, os.Args[1:], a, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)

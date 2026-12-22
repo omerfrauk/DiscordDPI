@@ -45,18 +45,37 @@ type Engine struct {
 // Start runs binary with args on a free loopback port and returns once the port
 // accepts connections. Cancelling ctx kills the process, also after Start returned.
 func Start(ctx context.Context, binary string, args []string) (*Engine, error) {
-	port, err := freePort()
+	port, err := freePort(0)
 	if err != nil {
 		return nil, ErrStart
 	}
+	return start(ctx, binary, args, port)
+}
+
+// StartHTTP is like Start for an HTTP proxy. It uses port if that is free, so a
+// client that is already running can reconnect, and any free port otherwise.
+func StartHTTP(ctx context.Context, binary string, args []string, port int) (*Engine, error) {
+	free, err := freePort(port)
+	if err != nil && port != 0 {
+		free, err = freePort(0)
+	}
+	if err != nil {
+		return nil, ErrStart
+	}
+	return start(ctx, binary, append(slices.Clone(args), "-G"), free)
+}
+
+func start(ctx context.Context, binary string, args []string, port int) (*Engine, error) {
 	full := append(slices.Clone(args), "-i", loopback, "-p", strconv.Itoa(port))
 	e := &Engine{cmd: exec.CommandContext(ctx, binary, full...), port: port, done: make(chan struct{})}
+	hideWindow(e.cmd)
 	if err := e.cmd.Start(); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, ErrStart
 	}
+	tieToParent(e.cmd.Process)
 	go func() {
 		e.cmd.Wait() // the exit status adds nothing: any exit before Stop is a failure
 		close(e.done)
@@ -67,13 +86,13 @@ func Start(ctx context.Context, binary string, args []string) (*Engine, error) {
 	return e, nil
 }
 
-func freePort() (int, error) {
-	listener, err := net.Listen("tcp", net.JoinHostPort(loopback, "0"))
+func freePort(port int) (int, error) {
+	listener, err := net.Listen("tcp", net.JoinHostPort(loopback, strconv.Itoa(port)))
 	if err != nil {
 		return 0, err
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	return port, listener.Close()
+	bound := listener.Addr().(*net.TCPAddr).Port
+	return bound, listener.Close()
 }
 
 func (e *Engine) waitReady(ctx context.Context) error {
@@ -114,6 +133,9 @@ func (e *Engine) address() string {
 
 // Port is the loopback port the proxy listens on.
 func (e *Engine) Port() int { return e.port }
+
+// Done is closed once the process has exited.
+func (e *Engine) Done() <-chan struct{} { return e.done }
 
 // Running reports whether the process is still alive.
 func (e *Engine) Running() bool {

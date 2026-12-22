@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"discorddpi/probe/internal/dns"
+	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/tlscheck"
 )
 
@@ -224,7 +225,7 @@ func TestRunMeasureInterrupted(t *testing.T) {
 
 	code := run(ctx, []string{"measure"}, a, &out, &errOut)
 
-	if code != exitError || out.Len() != 0 || !strings.Contains(errOut.String(), "interrupted") {
+	if code != scan.ExitError || out.Len() != 0 || !strings.Contains(errOut.String(), "interrupted") {
 		t.Fatalf("code %d out %q stderr %q", code, out.String(), errOut.String())
 	}
 }

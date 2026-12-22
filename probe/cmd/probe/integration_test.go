@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/strategy"
 	"discorddpi/probe/internal/tlscheck"
 )
@@ -28,7 +29,7 @@ func testCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		DNSNames:     targetHosts,
+		DNSNames:     scan.TargetHosts,
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		IsCA:         true, BasicConstraintsValid: true,
@@ -109,16 +110,16 @@ func TestScanBeatsFakeDPI(t *testing.T) {
 		t.Fatalf("direct = %q, want reset", got)
 	}
 
-	s := newScanner()
-	s.resolve = func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{loopback}, nil }
+	s := scan.New()
+	s.Resolve = func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{loopback}, nil }
 	// Every check sends the blocked name itself. A split after its first byte
 	// cannot hide "discord.com" inside a longer name such as updates.discord.com.
-	s.check = func(ctx context.Context, d tlscheck.Dialer, ip netip.Addr, _ string) tlscheck.Result {
+	s.Check = func(ctx context.Context, d tlscheck.Dialer, ip netip.Addr, _ string) tlscheck.Result {
 		return tlscheck.Check(ctx, d, ip, port, "discord.com", roots)
 	}
 	tlsrec := []strategy.Strategy{{ID: "tlsrec", Args: []string{"--tlsrec", "1+s"}}}
 
-	got, err := s.scan(ctx, binary, tlsrec)
+	got, err := s.Scan(ctx, binary, tlsrec)
 
 	if err != nil || got.Winner != "tlsrec" {
 		t.Fatalf("report %+v err %v", got, err)

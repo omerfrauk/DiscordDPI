@@ -6,3 +6,4 @@ DerivedData/
 *.exe
 *.dll
 macos/.build/
+probe/cmd/discorddpi/assets/
