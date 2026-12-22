@@ -1,0 +1,38 @@
+DiscordDPI - deneme sürümü (Mac)
+
+Discord masaüstü uygulamasını engelli ağlarda açar. Yalnızca Discord'un
+trafiğini yönlendirir; tarayıcın ve diğer uygulamaların etkilenmez.
+Hesap istemez, kullanım bilgisi toplamaz.
+
+GEREKENLER
+- macOS 13 veya üstü
+- Uygulamalar klasöründe Discord (https://discord.com/download)
+- Deneme sırasında VPN ve benzeri araçların kapalı olması
+
+KURULUM
+1. DiscordDPI'ı Uygulamalar klasörüne taşı ve aç.
+2. macOS geliştiriciyi doğrulayamadığını söyleyecek. Bu deneme sürümünde
+   Apple imzası olmadığı için bu beklenen bir uyarı. Dosyayı yalnızca
+   github.com/omerfrauk/DiscordDPI adresinden indirdiysen devam et.
+3. Uyarıyı kapat. Sistem Ayarları > Gizlilik ve Güvenlik bölümünde aşağı
+   inip DiscordDPI için "Yine de Aç"a bas.
+4. Uygulamada "Discord'u Aç"a bas. Discord zaten açıksa "Discord'u Yeniden
+   Başlat" yazar; sesli görüşmedeysen önce bitir.
+
+DiscordDPI açık kaldığı sürece Discord çalışır. Kapatırsan Discord da kapanır.
+
+KALDIRMA
+"Bilgisayar açılınca Discord'u aç" işaretini kaldır, uygulamadan çık ve
+DiscordDPI'ı Çöp Sepeti'ne taşı.
+
+DENEDİKTEN SONRA SONUCUNU YAZ
+https://github.com/omerfrauk/DiscordDPI/issues
+(Yazdıkların herkese açık olur; IP adresi ve Discord mesajı paylaşma.)
+- İnternet sağlayıcın hangisi? Ev interneti mi, mobil mi?
+- Mac'in Intel mi, Apple işlemcili mi? macOS sürümün ne?
+- Pencerede "Discord bağlı" yazdı mı? Yazmadıysa ne yazdı?
+- Giriş, mesaj ve görseller çalıştı mı?
+- Sesli görüşmede iki taraf da birbirini duydu mu? Kopma oldu mu?
+
+Discord Inc. ile bağlantısı yoktur.
+Bağlantı aracı: ByeDPI (MIT lisansı). Lisanslar uygulamanın içindedir.

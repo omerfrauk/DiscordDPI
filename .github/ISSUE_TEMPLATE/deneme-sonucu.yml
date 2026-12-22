@@ -1,0 +1,41 @@
+name: Deneme sonucu
+description: Kendi ağında çalışıp çalışmadığını yaz
+title: "Deneme: "
+body:
+  - type: markdown
+    attributes:
+      value: Yazdıkların herkese açık olur. IP adresi, telefon numarası veya Discord mesajı paylaşma.
+  - type: input
+    id: provider
+    attributes:
+      label: İnternet sağlayıcın
+      placeholder: Sağlayıcı adı, ev interneti veya mobil
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac'in
+      placeholder: Intel veya Apple işlemci, macOS sürümü
+    validations:
+      required: true
+  - type: input
+    id: status
+    attributes:
+      label: Pencerede ne yazdı?
+      placeholder: Discord bağlı
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: Çalışanlar
+      options:
+        - label: Giriş
+        - label: Mesaj
+        - label: Görseller
+        - label: Sesli görüşme (iki taraf da duydu)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Eklemek istediklerin

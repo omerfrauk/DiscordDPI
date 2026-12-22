@@ -1,0 +1,38 @@
+[
+  {
+    "id": "tlsrec",
+    "platforms": ["darwin", "windows"],
+    "args": ["--tlsrec", "1+s"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  },
+  {
+    "id": "split",
+    "platforms": ["darwin", "windows"],
+    "args": ["--split", "1+s"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  },
+  {
+    "id": "disorder",
+    "platforms": ["darwin", "windows"],
+    "args": ["--disorder", "1"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  },
+  {
+    "id": "disorder-tlsrec",
+    "platforms": ["darwin", "windows"],
+    "args": ["--disorder", "1", "--tlsrec", "1+s"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  },
+  {
+    "id": "fake-ttl",
+    "platforms": ["windows"],
+    "args": ["--fake", "-1", "--ttl", "8"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  },
+  {
+    "id": "split-disorder",
+    "platforms": ["windows"],
+    "args": ["--split", "1+s", "--disorder", "3+s"],
+    "udp_fake": { "count": 1, "ttl": 0, "payload_hex": "0001" }
+  }
+]

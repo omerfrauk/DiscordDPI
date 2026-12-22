@@ -1,0 +1,8 @@
+.superpowers/
+third_party/byedpi/
+build/
+DerivedData/
+.DS_Store
+*.exe
+*.dll
+macos/.build/
