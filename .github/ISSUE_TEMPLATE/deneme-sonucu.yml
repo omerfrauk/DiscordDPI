@@ -13,10 +13,10 @@ body:
     validations:
       required: true
   - type: input
-    id: mac
+    id: computer
     attributes:
-      label: Mac'in
-      placeholder: Intel veya Apple işlemci, macOS sürümü
+      label: Bilgisayarın
+      placeholder: Windows 11 veya Apple işlemcili Mac, macOS 15
     validations:
       required: true
   - type: input
