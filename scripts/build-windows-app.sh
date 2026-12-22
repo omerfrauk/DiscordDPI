@@ -11,7 +11,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 curl -fsSL -o "$work/byedpi.zip" "$url"
-echo "$digest  $work/byedpi.zip" | shasum -a 256 -c -
+# macOS has shasum, Git for Windows has sha256sum.
+check=(shasum -a 256)
+command -v shasum >/dev/null || check=(sha256sum)
+(cd "$work" && echo "$digest  byedpi.zip" | "${check[@]}" -c -)
 mkdir "$work/byedpi"
 unzip -q "$work/byedpi.zip" -d "$work/byedpi"
 
