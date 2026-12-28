@@ -67,7 +67,7 @@ func (r *redirect) start(ctx context.Context, port int) error {
 	}
 	if r.helper != 0 {
 		if !ended(r.helper) {
-			return nil
+			return r.waitForLines(ctx) // it may have been too slow last time
 		}
 		syscall.CloseHandle(r.helper)
 		r.helper = 0

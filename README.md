@@ -18,7 +18,9 @@ Discord'un masaüstü uygulamasını, engellendiği ağlarda DPI aşma yöntemiy
 
 1. `DiscordDPI.exe` dosyasını aç. Kurulum gerekmez.
 2. "Windows kişisel bilgisayarınızı korudu" uyarısı çıkarsa **Ek bilgi → Yine de çalıştır**'a bas.
-3. **Discord'u Aç**'a bas ve pencereyi açık bırak.
+3. **Discord'u Aç**'a bas. Windows yönetici izni isteyince **Evet**'i seç ve pencereyi açık bırak.
+
+İzin, Discord'un güncelleyicisi için gerekir (ayrıntısı aşağıda). İzin vermezsen Discord güncelleme ekranında kalır.
 
 Antivirüs programın dosyayı engellerse korumayı kapatma, [uyarıyı bize yaz](https://github.com/omerfrauk/DiscordDPI/issues/new/choose).
 
@@ -29,6 +31,8 @@ DiscordDPI açık kaldığı sürece Discord çalışır. Kapatırsan Discord'u 
 Bazı ağlar, bağlantının başında açık giden site adını (SNI) okuyup Discord'u engeller. DiscordDPI, bilgisayarında [ByeDPI](https://github.com/hufrea/byedpi)'yi çalıştırır ve Discord'u onun üzerinden bağlanacak şekilde açar. ByeDPI bu ilk paketi böler, böylece engelleme sistemi adı tanıyamaz.
 
 Uygulama birkaç ayarı dener ve ağında çalışanı kendisi bulur.
+
+**Windows'ta güncelleyici:** Discord'un Windows güncelleyicisi 1.0.9273 sürümünden beri kendisine verilen proxy ayarını kullanmıyor. DiscordDPI bu yüzden açık olduğu sürece `hosts` dosyasına iki satır ekler: `updates.discord.com` ve `stable.dl2.discordapp.net`. Bu adresler bilgisayarının içinde ByeDPI'ye yönlenir. Satırlar, uygulama kapanınca veya çökünce silinir. Bilgisayar aniden kapanırsa kalabilir; uygulamayı yeniden açıp kapatmak temizler. Yönetici iznini yalnızca bu işi yapan küçük yardımcı süreç kullanır.
 
 **VPN değildir.** IP adresini gizlemez, trafiğini şifrelemez ve başka siteleri açmaz.
 

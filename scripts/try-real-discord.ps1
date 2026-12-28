@@ -50,16 +50,15 @@ $signature = Get-AuthenticodeSignature $setup
 Write-Host "setup $((Get-Item $setup).Length) bytes, $($signature.Status), $($signature.SignerCertificate.Subject)"
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Discord') { throw 'unexpected signer' }
 
-Start-Process $setup -ArgumentList '-s'
+Start-Process $setup # as a user would: a silent install (-s) leaves Discord unable to update
 $log = "$env:APPDATA\discord\logs\renderer_js.log"
 function Get-Splash { @(Get-Content $log -ErrorAction SilentlyContinue | Select-String 'onStateUpdate: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
 
 # Discord is used once without the block. Closing it earlier would leave it half installed.
-$installer = Get-Process DiscordSetup -ErrorAction SilentlyContinue
-if ($installer) { $installer | Wait-Process -Timeout 90 }
-Start-Process "$root\Update.exe" -ArgumentList '--processStart Discord.exe'
 foreach ($i in 1..90) { if ((Get-Splash) -match 'launching') { break }; Start-Sleep 1 }
 Write-Host "without the block, after $i s: $(Get-Splash | Select-Object -Last 1)"
+Save-Screen '0-without-block'
+if (-not ((Get-Splash) -match 'launching')) { Show-State 'without-block'; throw 'Discord does not start even without the block' }
 Start-Sleep 5
 Stop-Discord
 Block-Direct
