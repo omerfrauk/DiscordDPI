@@ -33,6 +33,8 @@ New-Item -ItemType Directory -Force $fake | Out-Null
 Set-Content "$env:RUNNER_TEMP\fake.go" "package main`nimport `"time`"`nfunc main() { time.Sleep(time.Hour) }"
 go build -o "$fake\Discord.exe" "$env:RUNNER_TEMP\fake.go"
 
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$original = [IO.File]::ReadAllText($hosts)
 $app = Start-Process "$PWD\build\DiscordDPI.exe" -PassThru
 $window = $button = [IntPtr]::Zero
 Wait-For 'window opens' { $script:window = [Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'); $script:window -ne [IntPtr]::Zero }
@@ -54,7 +56,8 @@ Start-Sleep 1
 Save-Screen '2-connected'
 
 Start-Process "$PWD\build\DiscordDPI.exe" -Wait
-if (@(Get-Process DiscordDPI).Count -ne 1) { throw 'a second copy stayed open' }
+# The administrator helper has the same program name.
+if (@(Get-CimInstance Win32_Process -Filter "Name='DiscordDPI.exe'" | Where-Object CommandLine -notlike '*--redirect*').Count -ne 1) { throw 'a second copy stayed open' }
 Write-Host 'ok: single instance'
 
 Stop-Process -Name Discord -Force
@@ -62,3 +65,4 @@ Wait-For 'closed Discord is noticed' { [Win]::Text($button) -ne 'Kapat' }
 
 $app.Kill()
 Wait-For 'engine ends with a killed app' { -not (Get-Process ciadpi -ErrorAction SilentlyContinue) }
+Wait-For 'hosts file is as before' { [IO.File]::ReadAllText($hosts) -eq $original }

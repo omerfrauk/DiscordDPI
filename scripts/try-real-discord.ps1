@@ -51,13 +51,19 @@ Write-Host "setup $((Get-Item $setup).Length) bytes, $($signature.Status), $($si
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Discord') { throw 'unexpected signer' }
 
 Start-Process $setup -ArgumentList '-s'
-foreach ($i in 1..60) { if (Get-ChildItem "$root\app-*\installer.db" -ErrorAction SilentlyContinue) { break }; Start-Sleep 1 }
-Start-Sleep 8
-Stop-Discord
-Block-Direct
-
 $log = "$env:APPDATA\discord\logs\renderer_js.log"
 function Get-Splash { @(Get-Content $log -ErrorAction SilentlyContinue | Select-String 'onStateUpdate: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
+
+# Discord is used once without the block. Closing it earlier would leave it half installed.
+$installer = Get-Process DiscordSetup -ErrorAction SilentlyContinue
+if ($installer) { $installer | Wait-Process -Timeout 90 }
+Start-Process "$root\Update.exe" -ArgumentList '--processStart Discord.exe'
+foreach ($i in 1..90) { if ((Get-Splash) -match 'launching') { break }; Start-Sleep 1 }
+Write-Host "without the block, after $i s: $(Get-Splash | Select-Object -Last 1)"
+Start-Sleep 5
+Stop-Discord
+Block-Direct
+$unblocked = (Get-Splash).Count
 
 # 1. Proxy settings alone, as in version 0.3.0.
 $engine = Start-Process "$PWD\probe\cmd\discorddpi\assets\ciadpi.exe" -ArgumentList '-i 127.0.0.1 -p 18080 -G --tlsrec 1+s' -PassThru -WindowStyle Hidden
@@ -67,8 +73,9 @@ Start-Process "$root\Update.exe" -ArgumentList '--processStart Discord.exe --pro
 Start-Sleep 15
 Save-Screen '1-proxy-settings-only'
 $before = Get-Splash
-Write-Host "proxy settings only: $($before | Select-Object -Last 3)"
-if (-not ($before -match 'update-failure')) { throw 'the block does not stop the updater, so this test proves nothing' }
+$failing = $before | Select-Object -Skip $unblocked
+Write-Host "proxy settings only: $($failing | Select-Object -Last 3)"
+if (($failing -match 'launching') -or -not ($failing -match 'update-failure')) { throw 'the block does not stop the updater, so this test proves nothing' }
 Stop-Discord
 Stop-Process $engine -Force
 Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY
@@ -92,7 +99,7 @@ Start-Sleep 2
 $button = [Win]::GetDlgItem([Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'), 1)
 [Win]::PostMessage([Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'), 0x0111, [IntPtr]1, $button) | Out-Null
 $passed = $false
-foreach ($i in 1..90) {
+foreach ($i in 1..60) {
   Start-Sleep 1
   $new = Get-Splash | Select-Object -Skip $before.Count
   if ($new -match 'launching') { $passed = $true; break }
@@ -103,6 +110,9 @@ Save-Screen '2-app-splash'
 Start-Sleep 25
 Show-State '3-app'
 Write-Host "hosts:`n$([IO.File]::ReadAllText($hosts).Substring($original.Length))"
+$code = curl.exe -s -o NUL -r 0-0 -w '%{http_code} from %{remote_ip}' https://stable.dl2.discordapp.net/distro/app/stable/win/x64/1.0.9275/full.distro
+Write-Host "download host: $code"
+if ($code -ne '206 from 127.68.80.73') { throw 'updates cannot be downloaded' }
 if (-not $passed) { throw 'Discord did not get past its updater' }
 
 # 3. A killed app leaves nothing behind.
