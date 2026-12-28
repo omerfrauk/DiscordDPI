@@ -96,6 +96,7 @@ var (
 	getStockObject   = gdi32.NewProc("GetStockObject")
 	setTextColor     = gdi32.NewProc("SetTextColor")
 	createMutex      = kernel.NewProc("CreateMutexW")
+	releaseMutex     = kernel.NewProc("ReleaseMutex")
 	createActCtx     = kernel.NewProc("CreateActCtxW")
 	activateActCtx   = kernel.NewProc("ActivateActCtx")
 	getModuleHandle  = kernel.NewProc("GetModuleHandleW")
@@ -370,7 +371,7 @@ func wordsFor(view launcher.View) words {
 	case launcher.Scanning:
 		return words{"Ayar aranıyor", "Ağında çalışan ayar deneniyor.", "Bekle...", launcher.Open}
 	case launcher.Starting:
-		return words{"Başlatılıyor", "Discord birazdan hazır.", "Bekle...", launcher.Open}
+		return words{"Başlatılıyor", "Windows izin isterse Evet'e bas. Discord'un güncellenmesi için gerekli.", "Bekle...", launcher.Open}
 	case launcher.Stopping:
 		return words{"Kapatılıyor", "Discord'un kapanması bekleniyor.", "Bekle...", launcher.Open}
 	case launcher.Ready:
@@ -395,6 +396,10 @@ func wordsFor(view launcher.View) words {
 		return words{"Discord kapanmadı", "Discord'u sağ alttaki simgesinden kapat, sonra yeniden dene.", again, launcher.Open}
 	case launcher.LaunchFailed:
 		return words{"Discord açılamadı", "Yeniden açmayı dene.", again, launcher.Open}
+	case launcher.PermissionDenied:
+		return words{"İzin gerekli", "İzin olmadan Discord güncelleme ekranında kalır. Yeniden deneyip Evet'e bas.", again, launcher.Open}
+	case launcher.RedirectFailed:
+		return words{"Ayar yapılamadı", "Antivirüs programın hosts dosyasını koruyor olabilir. Uyarı çıktıysa bize gönder.", again, launcher.Open}
 	default:
 		return words{"Kapalı", "Discord'u aç, gerekli ayarı uygulama bulsun.", open, launcher.Open}
 	}

@@ -54,6 +54,8 @@ type world struct {
 	scanErr  error
 	hang     bool
 	engErr   error
+	redirErr error
+	redirect []int // ports
 	last     View
 	finished bool
 }
@@ -92,8 +94,12 @@ func start(t *testing.T, saved Settings) *world {
 			return e, nil
 		},
 		Discord: w.discord,
-		Store:   store,
-		Notify:  func(v View) { w.last = v },
+		Redirect: func(_ context.Context, port int) error {
+			w.redirect = append(w.redirect, port)
+			return w.redirErr
+		},
+		Store:  store,
+		Notify: func(v View) { w.last = v },
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -270,4 +276,41 @@ func TestDamagedSettingsAreIgnored(t *testing.T) {
 			t.Fatalf("%q gave %+v", data, got)
 		}
 	}
+}
+
+func TestUpdaterIsRedirectedBeforeDiscordOpens(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want Status
+	}{
+		"refused": {ErrPermission, PermissionDenied},
+		"broken":  {errors.New("no"), RedirectFailed},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, Settings{}, func(t *testing.T, w *world) {
+				w.redirErr = c.err
+				w.do(Open)
+				w.expect(t, c.want, 0, 0, 1)
+				time.Sleep(3 * refreshInterval)
+				synctest.Wait()
+				w.expect(t, c.want, 0, 0, 1) // the message stays
+				w.redirErr = nil
+				w.do(Open)
+				w.expect(t, Connected, 1, 0, 2)
+				if !slices.Equal(w.redirect, []int{5000, 5000}) {
+					t.Fatalf("redirected to %v", w.redirect)
+				}
+			})
+		})
+	}
+}
+
+func TestFailedRedirectKeepsAConnectedDiscord(t *testing.T) {
+	bubble(t, Settings{}, func(t *testing.T, w *world) {
+		w.do(Open)
+		w.redirErr = ErrPermission
+		w.do(Rescan)
+		w.expect(t, Connected, 1, 0, 1)
+	})
 }

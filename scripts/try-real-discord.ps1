@@ -33,14 +33,14 @@ function Show-State($name) {
   Save-Screen $name
   Write-Host "=== $name"
   Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$root\*" } | ForEach-Object {
-    Write-Host "process $($_.ProcessId) $($_.CommandLine)"
+    Write-Host "process $($_.ProcessId) $($_.CommandLine.Substring(0, [Math]::Min(150, $_.CommandLine.Length)))"
     Get-NetTCPConnection -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue |
       ForEach-Object { Write-Host "   $($_.State) $($_.RemoteAddress):$($_.RemotePort)" }
   }
-  Get-ChildItem $root, "$env:APPDATA\discord" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+  Get-ChildItem "$env:APPDATA\discord\logs" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -gt $script:started } | ForEach-Object {
       Write-Host "--- $($_.FullName)"
-      Get-Content $_.FullName -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "   $($_.Substring(0, [Math]::Min(400, $_.Length)))" }
+      Get-Content $_.FullName -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "   $($_.Substring(0, [Math]::Min(400, $_.Length)))" }
     }
 }
 
@@ -50,24 +50,63 @@ $signature = Get-AuthenticodeSignature $setup
 Write-Host "setup $((Get-Item $setup).Length) bytes, $($signature.Status), $($signature.SignerCertificate.Subject)"
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Discord') { throw 'unexpected signer' }
 
-$script:started = Get-Date
 Start-Process $setup -ArgumentList '-s'
-foreach ($i in 1..60) { if (Get-ChildItem "$root\app-*\Discord.exe" -ErrorAction SilentlyContinue) { break }; Start-Sleep 2 }
-Start-Sleep 45
-Show-State '0-installed'
-Get-ChildItem $root -Depth 1 | ForEach-Object { Write-Host "$($_.FullName.Substring($root.Length)) $($_.Length)" }
+foreach ($i in 1..60) { if (Get-ChildItem "$root\app-*\installer.db" -ErrorAction SilentlyContinue) { break }; Start-Sleep 1 }
+Start-Sleep 8
 Stop-Discord
 Block-Direct
 
+$log = "$env:APPDATA\discord\logs\renderer_js.log"
+function Get-Splash { @(Get-Content $log -ErrorAction SilentlyContinue | Select-String 'onStateUpdate: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
+
+# 1. Proxy settings alone, as in version 0.3.0.
 $engine = Start-Process "$PWD\probe\cmd\discorddpi\assets\ciadpi.exe" -ArgumentList '-i 127.0.0.1 -p 18080 -G --tlsrec 1+s' -PassThru -WindowStyle Hidden
 $env:HTTP_PROXY = $env:HTTPS_PROXY = 'http://127.0.0.1:18080'
 $script:started = Get-Date
-$program = if (Test-Path "$root\Update.exe") { "$root\Update.exe" } else { (Get-ChildItem "$root\app-*\Discord.exe")[-1].FullName }
-Write-Host "starting $program"
-$arguments = '--proxy-server=http://127.0.0.1:18080'
-if ($program -like '*Update.exe') { $arguments = "--processStart Discord.exe --process-start-args $arguments" }
-Start-Process $program -ArgumentList $arguments
-Start-Sleep 60
-Show-State '1-like-0.3.0'
+Start-Process "$root\Update.exe" -ArgumentList '--processStart Discord.exe --process-start-args --proxy-server=http://127.0.0.1:18080'
+Start-Sleep 15
+Save-Screen '1-proxy-settings-only'
+$before = Get-Splash
+Write-Host "proxy settings only: $($before | Select-Object -Last 3)"
+if (-not ($before -match 'update-failure')) { throw 'the block does not stop the updater, so this test proves nothing' }
 Stop-Discord
 Stop-Process $engine -Force
+Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY
+
+# 2. The app.
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  public static string Text(IntPtr w) { var s = new StringBuilder(200); GetWindowText(w, s, 200); return s.ToString(); }
+}
+"@
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$original = [IO.File]::ReadAllText($hosts)
+$script:started = Get-Date
+$app = Start-Process "$PWD\build\DiscordDPI.exe" -PassThru
+Start-Sleep 2
+$button = [Win]::GetDlgItem([Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'), 1)
+[Win]::PostMessage([Win]::FindWindow('DiscordDPIWindow', 'DiscordDPI'), 0x0111, [IntPtr]1, $button) | Out-Null
+$passed = $false
+foreach ($i in 1..90) {
+  Start-Sleep 1
+  $new = Get-Splash | Select-Object -Skip $before.Count
+  if ($new -match 'launching') { $passed = $true; break }
+}
+Write-Host "button: $([Win]::Text($button))"
+Write-Host "with the app, after $i s:"; $new | Select-Object -Unique | Select-Object -Last 25 | ForEach-Object { Write-Host "   $_" }
+Save-Screen '2-app-splash'
+Start-Sleep 25
+Show-State '3-app'
+Write-Host "hosts:`n$([IO.File]::ReadAllText($hosts).Substring($original.Length))"
+if (-not $passed) { throw 'Discord did not get past its updater' }
+
+# 3. A killed app leaves nothing behind.
+$app.Kill(); Start-Sleep 4
+if ([IO.File]::ReadAllText($hosts) -ne $original) { throw 'hosts lines stayed' }
+Write-Host 'ok: hosts file is as before'
+Stop-Discord

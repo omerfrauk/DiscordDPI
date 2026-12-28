@@ -162,9 +162,12 @@ func (e *Engine) ExitedWithin(wait time.Duration) bool {
 
 // Dialer connects through the proxy. It takes IP addresses only, so that names
 // are never resolved outside DoH.
-func (e *Engine) Dialer() tlscheck.Dialer {
+func (e *Engine) Dialer() tlscheck.Dialer { return DialerFor(e.port) }
+
+// DialerFor is Dialer for the engine on port. An HTTP engine speaks SOCKS5 as well.
+func DialerFor(port int) tlscheck.Dialer {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return dialSOCKS(ctx, e.address(), network, addr)
+		return dialSOCKS(ctx, net.JoinHostPort(loopback, strconv.Itoa(port)), network, addr)
 	}
 }
 

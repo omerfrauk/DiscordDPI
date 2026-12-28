@@ -3,6 +3,7 @@ package launcher
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -53,7 +54,12 @@ const (
 	EngineFailed
 	DiscordWontQuit
 	LaunchFailed
+	PermissionDenied
+	RedirectFailed
 )
+
+// ErrPermission means the user refused what a redirect needs.
+var ErrPermission = errors.New("permission refused")
 
 // View is a snapshot for the window.
 type View struct {
@@ -91,7 +97,10 @@ type Deps struct {
 	Scan        func(ctx context.Context, list []strategy.Strategy) (scan.Report, error)
 	StartEngine func(ctx context.Context, args []string, port int) (Engine, error)
 	Discord     Discord
-	Store       Store
+	// Redirect sends Discord's updater to the engine on port. Nil if not needed.
+	// It must be quick when the redirect is up already.
+	Redirect func(ctx context.Context, port int) error
+	Store    Store
 	// Notify receives every change. It must not block.
 	Notify func(View)
 }
@@ -233,11 +242,43 @@ func (l *Launcher) open(ctx, op context.Context, list []strategy.Strategy) {
 			return
 		}
 	}
+	if !l.redirect(op) {
+		return
+	}
 	if l.deps.Discord.State(l.engine.Port()) == NotRunning {
 		l.launch(op)
 		return
 	}
 	l.settle()
+}
+
+// redirect reports whether Discord's updater can reach the engine.
+func (l *Launcher) redirect(op context.Context) bool {
+	if l.deps.Redirect == nil {
+		return true
+	}
+	err := l.deps.Redirect(op, l.engine.Port())
+	switch {
+	case err == nil:
+		return true
+	case op.Err() != nil:
+		return false // Quit is next and shows its own status
+	case errors.Is(err, ErrPermission):
+		l.redirectFailed(PermissionDenied)
+	default:
+		l.redirectFailed(RedirectFailed)
+	}
+	return false
+}
+
+// redirectFailed keeps a Discord that already runs through the engine connected.
+func (l *Launcher) redirectFailed(status Status) {
+	if l.deps.Discord.State(l.engine.Port()) == Proxied {
+		l.settle()
+		return
+	}
+	l.stopEngine() // so the message stays until the user tries again
+	l.show(status)
 }
 
 // scanEnded keeps a connection that is still up when a search fails.
@@ -283,6 +324,9 @@ func (l *Launcher) restart(op context.Context) {
 	}
 	if !quit {
 		l.show(DiscordWontQuit)
+		return
+	}
+	if !l.redirect(op) {
 		return
 	}
 	l.launch(op)
@@ -337,7 +381,7 @@ func (l *Launcher) recoverEngine(ctx context.Context) {
 		return
 	}
 	l.restarted = true
-	if l.startEngine(ctx, l.deps.Strategies[i]) {
+	if l.startEngine(ctx, l.deps.Strategies[i]) && l.redirect(ctx) {
 		l.settle()
 	}
 }

@@ -126,24 +126,37 @@ func (d discord) Quit(ctx context.Context) bool {
 
 // processes returns every Discord.exe that runs from root.
 func (d discord) processes() []uint32 {
-	snapshot, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil
-	}
-	defer syscall.CloseHandle(snapshot)
 	prefix := strings.ToLower(d.root) + `\`
 	var found []uint32
+	_ = eachProcess(func(entry *syscall.ProcessEntry32) {
+		if strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]), discordExe) &&
+			strings.HasPrefix(strings.ToLower(imagePath(entry.ProcessID)), prefix) {
+			found = append(found, entry.ProcessID)
+		}
+	})
+	return found
+}
+
+func eachProcess(visit func(*syscall.ProcessEntry32)) error {
+	snapshot, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.CloseHandle(snapshot)
 	entry := syscall.ProcessEntry32{}
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err = syscall.Process32First(snapshot, &entry); err == nil; err = syscall.Process32Next(snapshot, &entry) {
-		if !strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]), discordExe) {
-			continue
-		}
-		if strings.HasPrefix(strings.ToLower(imagePath(entry.ProcessID)), prefix) {
-			found = append(found, entry.ProcessID)
-		}
+		visit(&entry)
 	}
-	return found
+	return nil
+}
+
+// running reports whether pid exists. Unlike opening the process, this also works
+// for one that belongs to another user. When in doubt it says yes.
+func running(pid uint32) bool {
+	found := false
+	err := eachProcess(func(entry *syscall.ProcessEntry32) { found = found || entry.ProcessID == pid })
+	return found || err != nil
 }
 
 func imagePath(pid uint32) string {

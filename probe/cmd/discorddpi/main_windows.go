@@ -20,6 +20,12 @@ import (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == redirectFlag {
+		if runHelper(os.Args[2]) != nil {
+			os.Exit(1) // the app that asked for the helper shows the problem
+		}
+		return
+	}
 	if !claimSingleInstance() {
 		return
 	}
@@ -52,6 +58,7 @@ func run() error {
 		return err
 	}
 	scanner := scan.New()
+	updater := &redirect{}
 	app := launcher.New(launcher.Deps{
 		Strategies: strategies,
 		Scan: func(ctx context.Context, list []strategy.Strategy) (scan.Report, error) {
@@ -64,9 +71,10 @@ func run() error {
 			}
 			return started, nil
 		},
-		Discord: discord{root: filepath.Join(local, "Discord")},
-		Store:   launcher.Store{Path: filepath.Join(folder, "settings.json")},
-		Notify:  window.show,
+		Discord:  discord{root: filepath.Join(local, "Discord")},
+		Redirect: updater.start,
+		Store:    launcher.Store{Path: filepath.Join(folder, "settings.json")},
+		Notify:   window.show,
 	})
 	window.do = app.Do
 	go func() {
