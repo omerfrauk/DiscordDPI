@@ -2,7 +2,7 @@
 
 Discord'un masaüstü uygulamasını, engellendiği ağlarda DPI aşma yöntemiyle açan küçük bir Mac ve Windows uygulaması. Yalnızca Discord'un trafiğini yönlendirir; tarayıcın, oyunların ve diğer uygulamaların etkilenmez.
 
-> **Deneme sürümü.** Mac sürümü şimdiye kadar tek bir Mac'te ve tek bir internet hattında denendi. Windows sürümü gerçek Discord'la ve engelli bir ağda **henüz denenmedi**.
+> **Deneme sürümü.** Mac sürümü şimdiye kadar tek bir Mac'te ve tek bir internet hattında denendi. Windows sürümü gerçek Discord'la ve taklit bir engelle test edildi, Türkiye'deki engelli bir hatta **henüz denenmedi**.
 
 ## İndir ve kur
 
@@ -47,7 +47,8 @@ Uygulama birkaç ayarı dener ve ağında çalışanı kendisi bulur.
 
 - Discord'u Dock'tan veya masaüstünden açarsan engele takılır. DiscordDPI bunu fark eder ve yeniden başlatmayı önerir.
 - Sesli sohbet ByeDPI'den geçmez. Denenen hatta çalıştı, ama sesi de engelleyen bir ağda çalışmayabilir.
-- Windows sürümü, GitHub'ın Windows bilgisayarında Discord'un yerine geçen sahte bir programla test edildi.
+- Windows sürümü, GitHub'ın Windows bilgisayarında Discord 1.0.9275 ile giriş ekranına kadar test edildi. Giriş, mesaj ve ses denenmedi.
+- Discord'un yeni "Phoenix" Windows uygulamasıyla denenmedi.
 - Intel Mac sürümü derlendi, ama gerçek bir Intel Mac'te denenmedi.
 
 Denediysen [sonucunu yazman](https://github.com/omerfrauk/DiscordDPI/issues/new/choose) başka sağlayıcılarda çalışıp çalışmadığını anlamamıza yardım eder.
