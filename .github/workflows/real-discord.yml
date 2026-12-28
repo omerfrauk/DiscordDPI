@@ -1,0 +1,25 @@
+name: Real Discord
+on:
+  push:
+    branches: [windows-deneme]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: probe/go.mod
+          cache: false
+      - run: ./scripts/build-windows-app.sh
+        shell: bash
+      - run: ./scripts/try-real-discord.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-discord
+          path: build/real/
