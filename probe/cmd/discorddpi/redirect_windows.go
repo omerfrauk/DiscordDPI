@@ -10,16 +10,14 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 
-	"discorddpi/probe/internal/engine"
 	"discorddpi/probe/internal/hosts"
 	"discorddpi/probe/internal/launcher"
 	"discorddpi/probe/internal/relay"
-	"discorddpi/probe/internal/scan"
+	"discorddpi/probe/internal/route"
 )
 
 const (
@@ -54,14 +52,13 @@ var (
 
 // redirect sends Discord's updater through the engine. Only the launcher uses it.
 type redirect struct {
-	port   atomic.Int32 // the engine's current port
+	route  *route.Route
 	served bool
 	helper syscall.Handle
 }
 
 // start is quick when the redirect is up already; otherwise Windows asks the user.
-func (r *redirect) start(ctx context.Context, port int) error {
-	r.port.Store(int32(port))
+func (r *redirect) start(ctx context.Context, _ int) error {
 	if err := r.serve(); err != nil {
 		return err
 	}
@@ -89,13 +86,7 @@ func (r *redirect) serve() error {
 		return err
 	}
 	r.served = true
-	forward := &relay.Relay{
-		Hosts:   updaterHosts,
-		Resolve: scan.LookupDoH,
-		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return engine.DialerFor(int(r.port.Load()))(ctx, network, addr)
-		},
-	}
+	forward := &relay.Relay{Hosts: updaterHosts, Connect: r.route.Connect}
 	go forward.Serve(context.Background(), listener) // ends with this program
 	return nil
 }

@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"discorddpi/probe/internal/engine"
 	"discorddpi/probe/internal/launcher"
+	"discorddpi/probe/internal/route"
 	"discorddpi/probe/internal/scan"
 	"discorddpi/probe/internal/strategy"
 )
@@ -58,25 +58,25 @@ func run() error {
 		return err
 	}
 	scanner := scan.New()
-	updater := &redirect{}
+	connection := &connection{binary: binary, report: filepath.Join(folder, reportFile)}
+	connection.route = &route.Route{Resolve: scan.LookupDoH, Fallback: systemLookup, Dial: connection.dial}
+	updater := &redirect{route: connection.route}
 	app := launcher.New(launcher.Deps{
 		Strategies: strategies,
 		Scan: func(ctx context.Context, list []strategy.Strategy) (scan.Report, error) {
 			return scanner.Scan(ctx, binary, list)
 		},
-		StartEngine: func(ctx context.Context, args []string, port int) (launcher.Engine, error) {
-			started, err := engine.StartHTTP(ctx, binary, args, port)
-			if err != nil {
-				return nil, err // not a typed nil inside the interface
-			}
-			return started, nil
+		StartEngine: connection.start,
+		Discord:     discord{root: filepath.Join(local, "Discord")},
+		Redirect:    updater.start,
+		Store:       launcher.Store{Path: filepath.Join(folder, "settings.json")},
+		Notify: func(view launcher.View) {
+			connection.status.Store(int32(view.Status))
+			window.show(view)
 		},
-		Discord:  discord{root: filepath.Join(local, "Discord")},
-		Redirect: updater.start,
-		Store:    launcher.Store{Path: filepath.Join(folder, "settings.json")},
-		Notify:   window.show,
 	})
 	window.do = app.Do
+	go connection.keepReport()
 	go func() {
 		app.Run(context.Background())
 		window.close()

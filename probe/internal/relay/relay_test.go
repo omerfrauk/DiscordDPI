@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"discorddpi/probe/internal/route"
 )
 
 const host = "example.com" // the name in httptest's certificate
@@ -32,17 +34,17 @@ func start(t *testing.T) *setup {
 	s := &setup{}
 	relay := &Relay{
 		Hosts: []string{host},
-		Resolve: func(context.Context, string) ([]netip.Addr, error) {
+		Connect: (&route.Route{Resolve: func(context.Context, string) ([]netip.Addr, error) {
 			s.lookups.Add(1)
 			return []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")}, nil
 		},
-		Dial: func(_ context.Context, _, addr string) (net.Conn, error) {
-			s.dials.Add(1)
-			if addr != "192.0.2.2:443" || s.failing.Load() {
-				return nil, errors.New("unreachable")
-			}
-			return net.Dial("tcp", server.Listener.Addr().String())
-		},
+			Dial: func(_ context.Context, _, addr string) (net.Conn, error) {
+				s.dials.Add(1)
+				if addr != "192.0.2.2:443" || s.failing.Load() {
+					return nil, errors.New("unreachable")
+				}
+				return net.Dial("tcp", server.Listener.Addr().String())
+			}}).Connect,
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

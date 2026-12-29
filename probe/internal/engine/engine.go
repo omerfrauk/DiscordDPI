@@ -52,19 +52,6 @@ func Start(ctx context.Context, binary string, args []string) (*Engine, error) {
 	return start(ctx, binary, args, port)
 }
 
-// StartHTTP is like Start for an HTTP proxy. It uses port if that is free, so a
-// client that is already running can reconnect, and any free port otherwise.
-func StartHTTP(ctx context.Context, binary string, args []string, port int) (*Engine, error) {
-	free, err := freePort(port)
-	if err != nil && port != 0 {
-		free, err = freePort(0)
-	}
-	if err != nil {
-		return nil, ErrStart
-	}
-	return start(ctx, binary, append(slices.Clone(args), "-G"), free)
-}
-
 func start(ctx context.Context, binary string, args []string, port int) (*Engine, error) {
 	full := append(slices.Clone(args), "-i", loopback, "-p", strconv.Itoa(port))
 	e := &Engine{cmd: exec.CommandContext(ctx, binary, full...), port: port, done: make(chan struct{})}
@@ -162,12 +149,9 @@ func (e *Engine) ExitedWithin(wait time.Duration) bool {
 
 // Dialer connects through the proxy. It takes IP addresses only, so that names
 // are never resolved outside DoH.
-func (e *Engine) Dialer() tlscheck.Dialer { return DialerFor(e.port) }
-
-// DialerFor is Dialer for the engine on port. An HTTP engine speaks SOCKS5 as well.
-func DialerFor(port int) tlscheck.Dialer {
+func (e *Engine) Dialer() tlscheck.Dialer {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return dialSOCKS(ctx, net.JoinHostPort(loopback, strconv.Itoa(port)), network, addr)
+		return dialSOCKS(ctx, e.address(), network, addr)
 	}
 }
 

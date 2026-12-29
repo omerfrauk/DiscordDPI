@@ -52,7 +52,14 @@ $listening = Get-NetTCPConnection -State Listen -LocalPort $settings.port
 if ($listening.LocalAddress -ne '127.0.0.1') { throw "engine listens on $($listening.LocalAddress)" }
 $code = curl.exe -s -o NUL -w '%{http_code}' -x "http://127.0.0.1:$($settings.port)" https://discord.com/api/v10/gateway
 Write-Host "strategy $($settings.strategy), Discord through the engine: HTTP $code"
-Start-Sleep 1
+if ($code -ne '200') { throw 'Discord cannot be reached' }
+# Discord opens many connections at once when it starts.
+$burst = curl.exe -s -Z --parallel-immediate --parallel-max 50 -x "http://127.0.0.1:$($settings.port)" -o NUL -w '%{http_code}\n' 'https://discord.com/api/v10/gateway?[1-50]' --no-keepalive --http1.1
+$lost = @($burst | Where-Object { $_ -eq '000' }).Count
+Write-Host "burst: $(@($burst).Count) connections, $lost lost"
+if ($lost -or @($burst).Count -ne 50) { throw 'connections were lost' }
+Start-Sleep 4
+Get-Content "$env:LOCALAPPDATA\DiscordDPI\durum.txt" -Encoding utf8 | Write-Host
 Save-Screen '2-connected'
 
 Start-Process "$PWD\build\DiscordDPI.exe" -Wait

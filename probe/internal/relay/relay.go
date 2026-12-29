@@ -7,17 +7,15 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"io"
 	"net"
-	"net/netip"
 	"slices"
-	"sync"
 	"time"
+
+	"discorddpi/probe/internal/route"
 )
 
 const (
 	helloTimeout = 10 * time.Second
-	dialTimeout  = 20 * time.Second
 	httpsPort    = 443
 )
 
@@ -27,12 +25,8 @@ var errHelloRead = errors.New("client hello was read")
 type Relay struct {
 	// Hosts are the only destinations.
 	Hosts []string
-	// Resolve must not use the system resolver, which points back at the relay.
-	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
-	Dial    func(ctx context.Context, network, addr string) (net.Conn, error)
-
-	mu    sync.Mutex
-	known map[string][]netip.Addr
+	// Connect must not ask the system resolver, which points back at the relay.
+	Connect func(ctx context.Context, host string, port uint16) (net.Conn, error)
 }
 
 // Serve accepts connections until listener is closed.
@@ -54,7 +48,7 @@ func (r *Relay) handle(ctx context.Context, client net.Conn) {
 		return
 	}
 	client.SetDeadline(time.Time{})
-	server, err := r.connect(ctx, host)
+	server, err := r.Connect(ctx, host, httpsPort)
 	if err != nil {
 		return // Discord's updater sees a closed connection and tries again
 	}
@@ -62,64 +56,7 @@ func (r *Relay) handle(ctx context.Context, client net.Conn) {
 	if _, err := server.Write(hello); err != nil {
 		return
 	}
-	var both sync.WaitGroup
-	both.Go(func() { pipe(server, client) })
-	both.Go(func() { pipe(client, server) })
-	both.Wait()
-}
-
-func (r *Relay) connect(ctx context.Context, host string) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
-	addrs, err := r.lookup(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	for _, addr := range addrs {
-		var conn net.Conn
-		conn, err = r.Dial(ctx, "tcp", netip.AddrPortFrom(addr, httpsPort).String())
-		if err == nil {
-			return conn, nil
-		}
-	}
-	r.mu.Lock()
-	delete(r.known, host) // the addresses may have changed
-	r.mu.Unlock()
-	return nil, err
-}
-
-func (r *Relay) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	r.mu.Lock()
-	addrs := r.known[host]
-	r.mu.Unlock()
-	if len(addrs) > 0 {
-		return addrs, nil
-	}
-	addrs, err := r.Resolve(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	if len(addrs) == 0 {
-		return nil, errors.New("no address")
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.known == nil {
-		r.known = map[string][]netip.Addr{}
-	}
-	r.known[host] = addrs
-	return addrs, nil
-}
-
-// pipe copies until from ends, then tells to that nothing more follows.
-func pipe(to, from net.Conn) {
-	_, err := io.Copy(to, from)
-	if half, ok := to.(interface{ CloseWrite() error }); ok && err == nil {
-		half.CloseWrite()
-		return
-	}
-	to.Close()
-	from.Close()
+	route.Join(client, server)
 }
 
 // readHello returns the requested host name and every byte read to find it.

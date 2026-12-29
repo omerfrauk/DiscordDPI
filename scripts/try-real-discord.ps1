@@ -108,6 +108,9 @@ Write-Host "with the app, after $i s:"; $new | Select-Object -Unique | Select-Ob
 Save-Screen '2-app-splash'
 Start-Sleep 25
 Show-State '3-app'
+$report = Get-Content "$env:LOCALAPPDATA\DiscordDPI\durum.txt" -Encoding utf8
+$report | Write-Host
+if (-not ($report -match '^discord\.com: \d+ \S+, [1-9]')) { throw 'Discord itself got no answer through the app' }
 Write-Host "hosts:`n$([IO.File]::ReadAllText($hosts).Substring($original.Length))"
 $code = curl.exe -s -o NUL -r 0-0 -w '%{http_code} from %{remote_ip}' https://stable.dl2.discordapp.net/distro/app/stable/win/x64/1.0.9275/full.distro
 Write-Host "download host: $code"
