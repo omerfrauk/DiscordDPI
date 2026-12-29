@@ -2,7 +2,7 @@
 
 Discord'un masaüstü uygulamasını, engellendiği ağlarda DPI aşma yöntemiyle açan küçük bir Mac ve Windows uygulaması. Yalnızca Discord'un trafiğini yönlendirir; tarayıcın, oyunların ve diğer uygulamaların etkilenmez.
 
-> **Deneme sürümü.** Mac sürümü şimdiye kadar tek bir Mac'te ve tek bir internet hattında denendi. Windows sürümü gerçek Discord'la ve taklit bir engelle test edildi, Türkiye'deki engelli bir hatta **henüz denenmedi**.
+> **Deneme sürümü.** Mac sürümü şimdiye kadar tek bir Mac'te ve tek bir internet hattında denendi. Windows sürümü de Türkiye'deki engelli bir hatta tek bir bilgisayarda Discord'u açtı. Başka sağlayıcılarda **henüz denenmedi**.
 
 ## İndir ve kur
 
@@ -32,6 +32,8 @@ Bazı ağlar, bağlantının başında açık giden site adını (SNI) okuyup Di
 
 Uygulama birkaç ayarı dener ve ağında çalışanı kendisi bulur.
 
+Windows'ta Discord ile ByeDPI arasında küçük bir geçit de çalışır. Adresleri internet sağlayıcısının DNS'i yerine güvenli DNS'e (DoH) sorar ve ByeDPI'nin yoğunlukta reddettiği bağlantıları yeniden dener.
+
 **Windows'ta güncelleyici:** Discord'un Windows güncelleyicisi 1.0.9273 sürümünden beri kendisine verilen proxy ayarını kullanmıyor. DiscordDPI bu yüzden açık olduğu sürece `hosts` dosyasına iki satır ekler: `updates.discord.com` ve `stable.dl2.discordapp.net`. Bu adresler bilgisayarının içinde ByeDPI'ye yönlenir. Satırlar, uygulama kapanınca veya çökünce silinir. Bilgisayar aniden kapanırsa kalabilir; uygulamayı yeniden açıp kapatmak temizler. Yönetici iznini yalnızca bu işi yapan küçük yardımcı süreç kullanır.
 
 **VPN değildir.** IP adresini gizlemez, trafiğini şifrelemez ve başka siteleri açmaz.
@@ -41,13 +43,14 @@ Uygulama birkaç ayarı dener ve ağında çalışanı kendisi bulur.
 - Hesap, sunucu, reklam ve kullanım takibi yok.
 - ByeDPI yalnızca kendi bilgisayarından erişilebilir (`127.0.0.1`).
 - Discord trafiğinin şifresi çözülmez.
-- Ayar ararken Discord'un adresleri Cloudflare veya Google DNS'e sorulur.
+- Ayar ararken Discord'un adresleri Cloudflare veya Google DNS'e sorulur. Windows'ta Discord'un kullanırken bağlandığı adresler de böyle sorulur.
+- Windows'ta `%LOCALAPPDATA%\DiscordDPI\durum.txt` dosyası, Discord adreslerine kaç bağlantı kurulduğunu ve kaçının yanıt verdiğini tutar. Mesaj, hesap veya IP adresi içermez ve hiçbir yere gönderilmez.
 
 ## Bilinen sınırlar
 
 - Discord'u Dock'tan veya masaüstünden açarsan engele takılır. DiscordDPI bunu fark eder ve yeniden başlatmayı önerir.
 - Sesli sohbet ByeDPI'den geçmez. Denenen hatta çalıştı, ama sesi de engelleyen bir ağda çalışmayabilir.
-- Windows sürümü, GitHub'ın Windows bilgisayarında Discord 1.0.9275 ile giriş ekranına kadar test edildi. Giriş, mesaj ve ses denenmedi.
+- Windows sürümü Türkiye'deki engelli bir hatta Discord'u açtı ve GitHub'ın Windows bilgisayarında Discord 1.0.9275 ile giriş ekranına kadar test edildi. Mesaj ve ses için henüz sonuç yok.
 - Discord'un yeni "Phoenix" Windows uygulamasıyla denenmedi.
 - Intel Mac sürümü derlendi, ama gerçek bir Intel Mac'te denenmedi.
 
